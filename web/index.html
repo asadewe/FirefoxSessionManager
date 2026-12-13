@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Firefox 会话管家</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --ink:#1f2430; --muted:#6b7280;
+    --line:#e5e7eb; --brand:#2563eb; --brand2:#1d4ed8; --soft:#eff4ff;
+    --ok:#059669; --okbg:#ecfdf5; --warn:#d97706; --warnbg:#fffbeb;
+    --danger:#dc2626; --dangerbg:#fef2f2; --radius:14px;
+    --shadow:0 1px 3px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.04);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;font-size:14px}
+  .app{display:flex;min-height:100vh}
+  .side{width:220px;background:#111827;color:#fff;flex-shrink:0;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .brand{padding:22px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .brand h1{font-size:17px;font-weight:600;display:flex;align-items:center;gap:9px}
+  .brand .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#f59e0b,#ea580c);display:grid;place-items:center;font-size:16px}
+  .brand p{font-size:11px;color:#9ca3af;margin-top:4px}
+  .nav{padding:12px 10px;flex:1}
+  .nav button{width:100%;border:0;background:transparent;color:#cbd5e1;padding:11px 14px;border-radius:9px;cursor:pointer;font-size:14px;text-align:left;display:flex;align-items:center;gap:11px;margin-bottom:3px;font-family:inherit;transition:.15s}
+  .nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+  .nav button.active{background:var(--brand);color:#fff}
+  .nav button .ico{width:18px;text-align:center;font-size:15px}
+  .side-foot{padding:14px 20px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:#6b7280}
+  .main{flex:1;padding:30px 34px;max-width:1100px}
+  .page{display:none;animation:fade .25s}
+  .page.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  h2.title{font-size:22px;font-weight:650;margin-bottom:4px}
+  .sub{color:var(--muted);margin-bottom:24px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+  .card h3{font-size:15px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+  .grid{display:grid;gap:16px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow)}
+  .stat .num{font-size:30px;font-weight:700;line-height:1}
+  .stat .lab{color:var(--muted);font-size:12px;margin-top:8px}
+  .stat .ic{float:right;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:19px}
+  .btn{border:0;border-radius:9px;padding:10px 18px;font-size:14px;cursor:pointer;font-family:inherit;font-weight:500;transition:.15s;display:inline-flex;align-items:center;gap:7px}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:none}
+  .btn.primary{background:var(--brand);color:#fff}
+  .btn.primary:hover{background:var(--brand2)}
+  .btn.ghost{background:#f3f4f6;color:var(--ink)}
+  .btn.ghost:hover{background:#e5e7eb}
+  .btn.ok{background:var(--ok);color:#fff}
+  .btn.danger{background:var(--dangerbg);color:var(--danger)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .list{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .item{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .item:last-child{border-bottom:0}
+  .item:hover{background:#fafbfc}
+  .item .grow{flex:1;min-width:0}
+  .item .name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .meta{color:var(--muted);font-size:12px}
+  .badge{display:inline-block;padding:2px 9px;border-radius:6px;font-size:11px;font-weight:500}
+  .badge.ok{background:var(--okbg);color:var(--ok)}
+  .badge.warn{background:var(--warnbg);color:var(--warn)}
+  .badge.gray{background:#f3f4f6;color:var(--muted)}
+  .empty{text-align:center;padding:40px 20px;color:var(--muted)}
+  .empty .big{font-size:36px;margin-bottom:10px}
+  label.field{display:block;margin-bottom:15px}
+  label.field span{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:500}
+  input[type=text],input[type=number]{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px;font-family:inherit;background:#fff}
+  input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--soft)}
+  .hint{font-size:11px;color:var(--muted);margin-top:4px}
+  .search{border:1px solid var(--line);border-radius:9px;padding:9px 13px;width:100%;font-size:14px;font-family:inherit;margin-bottom:14px}
+  .pages{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+  .page-row{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+  .page-row:last-child{border-bottom:0}
+  .page-row:hover{background:#fafbfc}
+  .page-row a{color:var(--brand);text-decoration:none;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .page-row a:hover{text-decoration:underline}
+  .page-row .idx{color:var(--muted);font-size:12px;width:34px;text-align:right;flex-shrink:0}
+  .toast{position:fixed;bottom:26px;right:26px;background:#111827;color:#fff;padding:13px 18px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-size:14px;display:none;z-index:99;max-width:400px}
+  .toast.show{display:block;animation:fade .2s}
+  .toast.ok{background:var(--ok)}
+  .toast.err{background:var(--danger)}
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .toggle{display:flex;align-items:center;gap:10px;margin:10px 0}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .dot.on{background:var(--ok)}.dot.off{background:#9ca3af}
+  code{background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px}
+  .note{background:var(--soft);border-left:3px solid var(--brand);padding:11px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#3730a3;margin:14px 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <h1><span class="logo">🦊</span> Firefox 会话管家</h1>
+      <p>备份 · 恢复 · 页面管理</p>
+    </div>
+    <nav class="nav">
+      <button class="active" data-page="dash"><span class="ico">📊</span>概览</button>
+      <button data-page="backup"><span class="ico">💾</span>会话备份</button>
+      <button data-page="restore"><span class="ico">♻️</span>会话恢复</button>
+      <button data-page="pages"><span class="ico">🔗</span>页面清单</button>
+      <button data-page="setting"><span class="ico">⚙️</span>自动备份设置</button>
+    </nav>
+    <div class="side-foot">本地运行 · 数据不会上传<br><span id="ver-tag" style="color:#4b5563">v1.2.0</span></div>
+  </aside>
+
+  <main class="main">
+    <!-- 概览 -->
+    <section class="page active" id="dash">
+      <h2 class="title">概览</h2>
+      <p class="sub">Firefox 会话状态一眼掌握</p>
+      <div class="grid g3" id="stats">
+        <div class="stat"><div class="ic" style="background:#eff4ff;color:#2563eb">🗂️</div><div class="num" id="s-profile">-</div><div class="lab">Firefox 配置</div></div>
+        <div class="stat"><div class="ic" style="background:#ecfdf5;color:#059669">📦</div><div class="num" id="s-backup">-</div><div class="lab">备份文件</div></div>
+        <div class="stat"><div class="ic" style="background:#fffbeb;color:#d97706">⏰</div><div class="num" id="s-task">-</div><div class="lab">自动备份</div></div>
+      </div>
+      <div class="card" style="margin-top:18px">
+        <h3>🖥️ 检测到的 Firefox 配置</h3>
+        <div class="list" id="profile-list"><div class="empty">检测中…</div></div>
+      </div>
+      <div class="card">
+        <h3>📁 备份存放位置</h3>
+        <div class="row">
+          <code id="dash-backupdir" style="flex:1">-</code>
+          <button class="btn ghost" onclick="openFolder(document.getElementById('dash-backupdir').textContent)">打开文件夹</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 备份 -->
+    <section class="page" id="backup">
+      <h2 class="title">会话备份</h2>
+      <p class="sub">把当前所有打开的标签页打包保存</p>
+      <div class="card">
+        <h3>💾 立即备份</h3>
+        <p style="color:var(--muted);margin-bottom:16px">无需关闭 Firefox，一键把当前会话、书签和历史打包成 zip。</p>
+        <button class="btn primary" id="btn-backup" onclick="doBackup()">立即备份</button>
+      </div>
+      <div class="card">
+        <h3>📦 已有备份 <span class="badge gray" id="backup-count">0</span></h3>
+        <div class="list" id="backup-list"><div class="empty">暂无备份</div></div>
+      </div>
+    </section>
+
+    <!-- 恢复 -->
+    <section class="page" id="restore">
+      <h2 class="title">会话恢复</h2>
+      <p class="sub">从备份把页面恢复到 Firefox</p>
+      <div class="note">⚠️ 恢复前请先完全关闭 Firefox，否则可能写入失败。恢复后启动 Firefox，在菜单 → 历史 → 恢复以前的会话 查看。</div>
+      <div class="card">
+        <h3>1️⃣ 选择备份文件</h3>
+        <div class="list" id="restore-backups"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="card">
+        <h3>2️⃣ 选择恢复到哪个配置</h3>
+        <select id="restore-profile" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px;font-family:inherit"></select>
+        <div style="margin-top:16px">
+          <button class="btn ok" id="btn-restore" onclick="doRestore()">开始恢复</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面清单 -->
+    <section class="page" id="pages">
+      <h2 class="title">页面清单</h2>
+      <p class="sub">提取会话或备份里的所有网址，可搜索、打开、导出书签</p>
+      <div class="card">
+        <div class="row" style="margin-bottom:14px">
+          <select id="page-source" onchange="onSourceChange()" style="border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-family:inherit">
+            <option value="current">当前 Firefox 会话</option>
+            <option value="backup">从备份文件提取</option>
+          </select>
+          <select id="page-backup" style="display:none;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-family:inherit;max-width:320px"></select>
+          <button class="btn primary" onclick="loadPages()">提取网址</button>
+        </div>
+        <input class="search" id="page-search" placeholder="🔍 搜索网址或标题…" oninput="renderPages()" style="display:none">
+        <div class="row" id="page-actions" style="display:none;margin-bottom:14px">
+          <span class="badge ok" id="page-count">0 个页面</span>
+          <button class="btn ghost" onclick="exportBookmarks()">导出为书签文件</button>
+          <button class="btn ghost" onclick="openAllPages()">批量打开前 20 个</button>
+        </div>
+        <div class="pages" id="page-list"><div class="empty">选择来源后点「提取网址」</div></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="page" id="setting">
+      <h2 class="title">自动备份设置</h2>
+      <p class="sub">定时自动保存会话，永不丢页面</p>
+      <div class="grid g2">
+        <div class="card">
+          <h3>⚙️ 备份参数</h3>
+          <label class="field"><span>备份存放位置</span>
+            <input type="text" id="cfg-dir" placeholder="留空使用默认位置">
+            <div class="hint">支持 %USERPROFILE% 代表用户目录</div>
+          </label>
+          <label class="field"><span>间隔天数</span>
+            <input type="number" id="cfg-days" min="1" max="365" value="1">
+            <div class="hint">每隔几天备份一次</div>
+          </label>
+          <label class="field"><span>备份时间</span>
+            <input type="text" id="cfg-time" value="12:00" placeholder="HH:MM">
+            <div class="hint">24 小时制，如 12:00</div>
+          </label>
+          <label class="field"><span>保留天数</span>
+            <input type="number" id="cfg-keep" min="0" value="7">
+            <div class="hint">自动删除超过天数的旧备份，0=永久保留</div>
+          </label>
+          <label class="field"><span>最多保留文件数</span>
+            <input type="number" id="cfg-max" min="0" value="0">
+            <div class="hint">0=不限制</div>
+          </label>
+          <button class="btn primary" onclick="saveConfig()">保存设置</button>
+        </div>
+        <div class="card">
+          <h3>⏰ 定时任务状态</h3>
+          <div id="task-status" style="margin-bottom:16px">检测中…</div>
+          <div class="row">
+            <button class="btn primary" onclick="installTask()">安装 / 更新定时任务</button>
+            <button class="btn danger" onclick="uninstallTask()">卸载定时任务</button>
+          </div>
+          <div class="note" style="margin-top:18px">
+            定时备份在设定时间触发，只在那个时刻电脑开着、且页面当时正开着才有效。想更稳妥地保住关机前的页面，请用下面的守护快照。
+          </div>
+          <h3 style="margin-top:22px">🗑️ 清理旧备份</h3>
+          <p style="color:var(--muted);font-size:13px">按上面设置的保留天数和数量，每次备份后会自动清理。也可以手动清理一次。</p>
+          <button class="btn ghost" style="margin-top:10px" onclick="cleanupNow()">立即清理一次</button>
+        </div>
+      </div>
+
+      <!-- 守护快照 v1.2 -->
+      <div class="card" style="border-color:#bfdbfe">
+        <h3>🛡️ 守护快照 <span class="badge ok">推荐 · v1.2</span></h3>
+        <p style="color:var(--muted);font-size:13px;margin-bottom:14px">
+          一个极轻量的后台进程常驻。它做两件事：<b>Firefox 关闭的瞬间</b>存一份精准快照（保住你关机前开着的页面）；<b>每隔一段时间</b>再存一份兜底快照。这样即使电脑关机、下次开机只看到主页，之前的页面也已经留档。
+        </p>
+        <div class="grid g2" style="margin-bottom:14px">
+          <label class="field" style="margin-bottom:0"><span>兜底快照间隔（分钟）</span>
+            <input type="number" id="cfg-guard-min" min="5" value="30">
+            <div class="hint">每隔多少分钟存一份；退出快照不受此限制</div>
+          </label>
+          <label class="field" style="margin-bottom:0"><span>退出瞬间快照</span>
+            <div class="row" style="height:38px"><input type="checkbox" id="cfg-exit" checked style="width:18px;height:18px"> <span style="font-size:13px">Firefox 关闭时自动存一份</span></div>
+            <div class="hint">这是防止页面丢失的关键，建议保持开启</div>
+          </label>
+        </div>
+        <div id="guard-status" style="margin-bottom:14px">检测中…</div>
+        <div class="row">
+          <button class="btn primary" onclick="installGuard()">启用守护快照</button>
+          <button class="btn danger" onclick="uninstallGuard()">停用守护快照</button>
+          <button class="btn ghost" onclick="saveGuardConfig()">仅保存参数</button>
+        </div>
+        <div class="note" style="margin-top:16px">
+          启用后开机自动运行，不弹窗口、几乎不占资源。快照文件带 <code>-exit</code> / <code>-timer</code> 后缀，在备份列表里可直接区分。
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let ALL_PAGES = [];
+let OVERVIEW = null;
+
+function api(path, opts){ return fetch(path, opts).then(r=>r.json()); }
+function post(path, data){ return api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data||{})}); }
+
+function toast(msg, type){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show'+(type?' '+type:'');
+  clearTimeout(t._t); t._t=setTimeout(()=>t.className='toast',3500);
+}
+function fmtSize(b){ if(b<1024)return b+' B'; if(b<1048576)return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(1)+' MB'; }
+
+document.querySelectorAll('.nav button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById(b.dataset.page).classList.add('active');
+    if(b.dataset.page==='restore') loadRestoreBackups();
+    if(b.dataset.page==='backup') loadBackups();
+  };
+});
+
+function loadOverview(){
+  api('/api/overview').then(d=>{
+    OVERVIEW=d;
+    if(d.version){ document.getElementById('ver-tag').textContent='v'+d.version+' · '+d.release_date; }
+    document.getElementById('s-profile').textContent=d.profiles.length;
+    document.getElementById('s-backup').textContent=d.backup_count;
+    document.getElementById('s-task').textContent=d.task_installed?'开启':'未开启';
+    document.getElementById('s-task').style.fontSize=d.task_installed?'22px':'18px';
+    document.getElementById('dash-backupdir').textContent=d.backup_dir;
+    const pl=document.getElementById('profile-list');
+    if(!d.profiles.length){ pl.innerHTML='<div class="empty">未检测到 Firefox 配置</div>'; }
+    else{
+      pl.innerHTML=d.profiles.map(p=>`
+        <div class="item">
+          <div class="grow"><div class="name">${p.name}</div>
+          <div class="meta">${p.windows?p.windows+' 个窗口 · '+p.tabs+' 个标签':'会话文件待检测'}</div></div>
+          <span class="badge ${p.session_exists?'ok':'gray'}">${p.session_exists?'有会话':'运行中/无'}</span>
+        </div>`).join('');
+    }
+    // 设置页
+    const c=d.config;
+    document.getElementById('cfg-dir').value=c.backup_dir===d.backup_dir?'':c.backup_dir;
+    document.getElementById('cfg-days').value=c.interval_days;
+    document.getElementById('cfg-time').value=c.backup_time;
+    document.getElementById('cfg-keep').value=c.keep_days;
+    document.getElementById('cfg-max').value=c.max_files;
+    document.getElementById('cfg-guard-min').value=c.guard_interval_min||30;
+    document.getElementById('cfg-exit').checked=c.exit_snapshot!==false;
+    const ts=document.getElementById('task-status');
+    ts.innerHTML=`<span class="dot ${d.task_installed?'on':'off'}"></span> ${d.task_installed?'已安装 · 每 '+c.interval_days+' 天 '+c.backup_time+' 定时备份':'未安装定时任务'}`;
+    // 守护状态
+    const gs=document.getElementById('guard-status');
+    const gst=d.guard_state||{};
+    if(d.guard_running){
+      gs.innerHTML=`<span class="dot on"></span> <b style="color:var(--ok)">守护运行中</b> · 兜底间隔 ${gst.interval_min||c.guard_interval_min||30} 分钟 · 已存 ${gst.snapshots||0} 份快照<br><span style="font-size:12px;color:var(--muted)">最近退出快照：${gst.last_exit||'暂无'}　最近兜底：${gst.last_timer||'暂无'}</span>`;
+    } else if(d.guard_installed){
+      gs.innerHTML=`<span class="dot off"></span> 已开机自启，但守护进程未运行（下次登录会自动启动）`;
+    } else {
+      gs.innerHTML=`<span class="dot off"></span> 未启用守护快照`;
+    }
+    // 恢复页配置下拉
+    const sel=document.getElementById('restore-profile');
+    sel.innerHTML=d.profiles.map(p=>`<option value="${p.path}">${p.name}</option>`).join('');
+  });
+}
+
+function doBackup(){
+  const btn=document.getElementById('btn-backup');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 备份中…';
+  post('/api/backup').then(d=>{
+    btn.disabled=false; btn.textContent='立即备份';
+    if(d.ok){ toast('备份成功：'+d.name,'ok'); loadBackups(); loadOverview(); }
+    else toast('备份失败：'+d.error,'err');
+  });
+}
+
+function loadBackups(){
+  api('/api/backups').then(d=>{
+    document.getElementById('backup-count').textContent=d.items.length;
+    const l=document.getElementById('backup-list');
+    if(!d.items.length){ l.innerHTML='<div class="empty"><div class="big">📦</div>还没有备份，点上面「立即备份」</div>'; return; }
+    l.innerHTML=d.items.map(b=>`
+      <div class="item">
+        <div class="grow"><div class="name">${b.name}</div><div class="meta">${b.mtime} · ${fmtSize(b.size)}</div></div>
+        <button class="btn ghost" onclick='viewBackupPages(${JSON.stringify(b.path)})'>看网址</button>
+        <button class="btn ghost" onclick='openFolder(${JSON.stringify(b.path)})'>位置</button>
+        <button class="btn danger" onclick='delBackup(${JSON.stringify(b.path)})'>删除</button>
+      </div>`).join('');
+  });
+}
+
+function loadRestoreBackups(){
+  api('/api/backups').then(d=>{
+    const l=document.getElementById('restore-backups');
+    if(!d.items.length){ l.innerHTML='<div class="empty">没有可用备份</div>'; return; }
+    window._sel='';
+    l.innerHTML=d.items.map((b,i)=>`
+      <div class="item" id="rb-${i}" onclick="selRestore(${i},'${b.path.replace(/'/g,"\\'")}')" style="cursor:pointer">
+        <div class="grow"><div class="name">${b.name}</div><div class="meta">${b.mtime} · ${fmtSize(b.size)}</div></div>
+        <span class="badge gray" id="rbb-${i}">选择</span>
+      </div>`).join('');
+    window._backupItems=d.items;
+  });
+}
+function selRestore(i,path){
+  window._sel=path;
+  document.querySelectorAll('[id^=rb-]').forEach(el=>el.style.background='');
+  document.getElementById('rb-'+i).style.background='var(--soft)';
+  document.querySelectorAll('[id^=rbb-]').forEach(el=>{el.textContent='选择';el.className='badge gray';});
+  const b=document.getElementById('rbb-'+i); b.textContent='已选'; b.className='badge ok';
+}
+function doRestore(){
+  if(!window._sel){ toast('请先选择一个备份文件','err'); return; }
+  const profile=document.getElementById('restore-profile').value;
+  if(!profile){ toast('请选择目标配置','err'); return; }
+  const btn=document.getElementById('btn-restore');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 恢复中…';
+  post('/api/restore',{zip:window._sel,profile:profile}).then(d=>{
+    btn.disabled=false; btn.textContent='开始恢复';
+    toast(d.ok?'恢复成功！启动 Firefox 后到 历史→恢复以前的会话 查看':'恢复失败：'+d.error, d.ok?'ok':'err');
+  });
+}
+function delBackup(path){
+  if(!confirm('确定删除这个备份？')) return;
+  post('/api/delete-backup',{path}).then(d=>{ toast(d.ok?'已删除':'删除失败','ok'); loadBackups(); loadOverview(); });
+}
+function openFolder(path){ post('/api/open-folder',{path}).then(d=>{ if(!d.ok)toast('打开失败','err'); }); }
+
+function onSourceChange(){
+  const src=document.getElementById('page-source').value;
+  const sel=document.getElementById('page-backup');
+  sel.style.display=src==='backup'?'':'none';
+  if(src==='backup' && !sel.options.length){
+    api('/api/backups').then(d=>{
+      sel.innerHTML=d.items.map(b=>`<option value="${b.path}">${b.name}</option>`).join('');
+    });
+  }
+}
+function loadPages(){
+  const src=document.getElementById('page-source').value;
+  let url='/api/pages?source='+src;
+  if(src==='backup'){
+    const bp=document.getElementById('page-backup').value;
+    if(!bp){ toast('请先选择备份','err'); return; }
+    url+='&file='+encodeURIComponent(bp);
+  }
+  toast('正在提取…');
+  api(url).then(d=>{
+    ALL_PAGES=d.items||[];
+    document.getElementById('page-search').style.display='';
+    document.getElementById('page-actions').style.display='';
+    document.getElementById('page-count').textContent=ALL_PAGES.length+' 个页面';
+    document.getElementById('page-search').value='';
+    renderPages();
+    toast('提取到 '+ALL_PAGES.length+' 个页面','ok');
+  });
+}
+function renderPages(){
+  const q=document.getElementById('page-search').value.trim().toLowerCase();
+  const items=(q?ALL_PAGES.filter(p=>(p.title+' '+p.url).toLowerCase().includes(q)):ALL_PAGES).slice(0,500);
+  const l=document.getElementById('page-list');
+  if(!items.length){ l.innerHTML='<div class="empty">没有匹配的页面</div>'; return; }
+  l.innerHTML=items.map((p,i)=>`
+    <div class="page-row"><span class="idx">${i+1}</span>
+      <a href="#" onclick="openUrl('${p.url.replace(/'/g,"\\'")}');return false" title="${p.url.replace(/"/g,'&quot;')}">${p.title||p.url}</a>
+      <button class="btn ghost" style="padding:4px 10px;font-size:12px" onclick="openUrl('${p.url.replace(/'/g,"\\'")}')">打开</button>
+    </div>`).join('')+(ALL_PAGES.length>500?'<div class="empty">仅显示前 500 个，用搜索缩小范围</div>':'');
+}
+function openUrl(url){ post('/api/open-url',{url}); }
+function exportBookmarks(){
+  post('/api/export-bookmarks',{items:ALL_PAGES}).then(d=>{
+    if(d.ok){ toast('已导出书签文件','ok'); post('/api/open-folder',{path:d.path}); }
+    else toast('导出失败','err');
+  });
+}
+function openAllPages(){ ALL_PAGES.slice(0,20).forEach(p=>post('/api/open-url',{url:p.url})); toast('已打开前 20 个页面','ok'); }
+function viewBackupPages(path){
+  document.querySelector('[data-page=pages]').click();
+  document.getElementById('page-source').value='backup';
+  onSourceChange();
+  setTimeout(()=>{ document.getElementById('page-backup').value=path; loadPages(); },300);
+}
+
+function saveConfig(){
+  const cfg={
+    backup_dir:document.getElementById('cfg-dir').value.trim()||'%USERPROFILE%\\FirefoxBackups',
+    interval_days:parseInt(document.getElementById('cfg-days').value)||1,
+    backup_time:document.getElementById('cfg-time').value.trim()||'12:00',
+    keep_days:parseInt(document.getElementById('cfg-keep').value)||0,
+    max_files:parseInt(document.getElementById('cfg-max').value)||0,
+  };
+  post('/api/config',cfg).then(d=>{ toast('设置已保存','ok'); loadOverview(); });
+}
+function installTask(){
+  post('/api/install-task').then(d=>{ toast(d.ok?d.message:'安装失败：'+d.error,d.ok?'ok':'err'); loadOverview(); });
+}
+function uninstallTask(){
+  post('/api/uninstall-task').then(d=>{ toast(d.ok?'已卸载定时任务':'卸载失败','ok'); loadOverview(); });
+}
+function cleanupNow(){
+  const btn=event.target; btn.disabled=true; btn.textContent='清理中…';
+  post('/api/backup').then(d=>{ btn.disabled=false; btn.textContent='立即清理一次'; toast('清理完成（已触发一次备份并清理）','ok'); loadOverview(); });
+}
+function guardCfg(){
+  return {
+    guard_interval_min:parseInt(document.getElementById('cfg-guard-min').value)||30,
+    exit_snapshot:document.getElementById('cfg-exit').checked,
+  };
+}
+function saveGuardConfig(){
+  post('/api/config',guardCfg()).then(d=>{ toast('守护参数已保存','ok'); });
+}
+function installGuard(){
+  saveGuardConfigOnly().then(()=>{
+    post('/api/install-guard').then(d=>{
+      toast(d.ok?(d.message||'守护已启用'):('启用失败：'+d.error),d.ok?'ok':'err');
+      setTimeout(loadOverview,1500);
+    });
+  });
+}
+function uninstallGuard(){
+  post('/api/uninstall-guard').then(d=>{ toast(d.ok?'守护已停用':'停用失败','ok'); loadOverview(); });
+}
+function saveGuardConfigOnly(){ return post('/api/config',guardCfg()); }
+
+loadOverview();
+</script>
+</body>
+</html>
